@@ -1,0 +1,35 @@
+# Environment
+.venv/
+venv/
+env/
+.env
+*.env
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+eggs/
+*.egg-info/
+*.egg
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Models (optional: remove if you want to track trained models)
+models/*.joblib
+!models/.gitkeep
+
+# Logs / coverage
+*.log
+.coverage
+htmlcov/

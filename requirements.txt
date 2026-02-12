@@ -1,0 +1,29 @@
+# API & Server
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+
+# Validation & config
+pydantic==2.10.3
+pydantic-settings==2.6.1
+
+# State: Redis & MongoDB
+redis==5.2.1
+pymongo==4.10.1
+
+# NLP (spaCy - install model separately: python -m spacy download en_core_web_trf)
+spacy==3.8.3
+
+# Intent / ML (optional: train with scripts/train_intent_model.py)
+scikit-learn==1.6.0
+joblib==1.4.2
+# transformers==4.46.0  # uncomment for HuggingFace
+
+# HTTP client for internal service calls
+httpx==0.28.1
+
+# Logging & observability
+structlog==24.4.0
+
+# Dev
+pytest==8.3.4
+pytest-asyncio==0.24.0
