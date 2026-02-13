@@ -1,8 +1,8 @@
-"""Conversation service: normalizes request and passes to orchestrator."""
+"""Conversation service: normalizes request and passes to orchestrator (session/state)."""
 from app.context_builder import build_context
 from app.orchestrator import DialogueOrchestrator, OrchestratorResult
 from app.schemas import ConversationRequest, ConversationResponse
-from app.state import StateManager, get_state_manager
+from app.state import SessionManager, get_state_manager
 from app.core.exceptions import ConversationError, StateError
 from app.core.logging import get_logger
 
@@ -14,14 +14,14 @@ class ConversationService:
 
     def __init__(
         self,
-        state_manager: StateManager | None = None,
+        state_manager: SessionManager | None = None,
         orchestrator: DialogueOrchestrator | None = None,
     ):
-        self.state = state_manager or get_state_manager()
+        self.session_manager = state_manager or get_state_manager()
         self.orchestrator = orchestrator or DialogueOrchestrator()
 
     async def process(self, payload: ConversationRequest) -> ConversationResponse:
-        """Normalize and process one conversation turn."""
+        """Normalize and process one conversation turn (session = state + events)."""
         user_id = payload.user_id
         session_id = payload.session_id
         message = payload.message.strip()
@@ -34,13 +34,13 @@ class ConversationService:
         )
 
         try:
-            state = await self.state.get_state(user_id, session_id)
+            session = await self.session_manager.get_session(user_id, session_id)
         except Exception as e:
-            logger.exception("state_get_failed", user_id=user_id, session_id=session_id, error=str(e))
-            raise StateError("Failed to load conversation state", details={"session_id": session_id}) from e
+            logger.exception("session_get_failed", user_id=user_id, session_id=session_id, error=str(e))
+            raise StateError("Failed to load session", details={"session_id": session_id}) from e
 
-        history = (state or {}).get("history", [])
-        slots = (state or {}).get("entities", {})
+        history = session.to_history_format()
+        slots = session.state.get("entities", {})
 
         context = build_context(
             message,
@@ -51,13 +51,17 @@ class ConversationService:
         )
         logger.debug("context_built", history_len=len(history), slots_count=len(slots))
 
+        # Orchestrator expects current_state as a single dict (intent, entities, etc.)
+        current_state = dict(session.state)
+        current_state["history"] = history
+
         try:
             result: OrchestratorResult = await self.orchestrator.handle(
                 user_id=user_id,
                 session_id=session_id,
                 message=message,
                 context=context,
-                current_state=state,
+                current_state=current_state,
             )
         except Exception as e:
             logger.exception(
@@ -72,10 +76,10 @@ class ConversationService:
             ) from e
 
         try:
-            await self.state.append_history(user_id, session_id, "user", message)
-            await self.state.append_history(user_id, session_id, "assistant", result.reply)
+            await self.session_manager.append_event(user_id, session_id, "user", message)
+            await self.session_manager.append_event(user_id, session_id, "assistant", result.reply)
             if result.state:
-                await self.state.set_state(user_id, session_id, result.state)
+                await self.session_manager.update_state(user_id, session_id, result.state)
         except Exception as e:
             logger.exception(
                 "state_update_failed",
